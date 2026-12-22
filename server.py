@@ -61,14 +61,21 @@ def _read_only(title: str) -> ToolAnnotations:
 server = MCPServer(
     name="harktech",
     title="Hark Tech 3D Printing and Repair (UK)",
-    description="UK 3D printing and mail-in electronics repair by Hark Tech, Basingstoke: price your own STL/3MF/STEP files or Printables and Thingiverse models and get a checkout link; find repair prices for consoles, controllers, handhelds, laptops and boards; check an order or repair's progress.",
+    description="UK 3D printing and mail-in electronics repair by Hark Tech, Basingstoke: price your own STL/3MF/STEP files and get a checkout link (Printables and Thingiverse models: download the file and upload it); find repair prices for consoles, controllers, handhelds, laptops and boards; check an order or repair's progress.",
     instructions=(
         "Hark Tech is a UK 3D printing service and mail-in electronics repair workshop. "
         "3D printing: for the person's own design, call "
         "quote_my_file with a share link to the STL/3MF/STEP file: it returns a price and a "
         "checkout_url with the file priced in their basket (no link? use get_upload_page). "
-        "For catalogue models, use search_models then get_quote for a live price, postage, "
-        "dispatch time and an order link. "
+        "For catalogue models, use search_models to find one: Printables and Thingiverse "
+        "models are upload-only, so the person downloads the file from that site and uploads "
+        "it (get_upload_page, or quote_my_file with a share link) for the price. get_quote "
+        "still prices Hark Tech's own kits (harktech.co.uk/m/harktech/ links). "
+        "More than one colour: quote_my_file prices a 3MF already painted in Bambu Studio, "
+        "OrcaSlicer or Creality Print (up to 4 colours) from a real multi-colour slice. To print "
+        "a plain STL or STEP in colours, send the person to get_upload_page: they press Paint "
+        "this file, colour it in the browser and the price updates. get_service_info has the "
+        "multi_colour facts (extra colour fee, materials, cheapest way to add colour). "
         "Repeat the summary to the person and give them the checkout_url or order_url: they review "
         "options and pay on harktech.co.uk. Never claim an order was placed. If "
         "at_order_minimum is true, the price is the minimum order, not a per-copy cost, so "
@@ -123,21 +130,109 @@ async def _get(path: str, params: dict[str, Any], ctx: Context | None,
                 "message": f"Unexpected response ({r.status_code}). Try again shortly."}
 
 
+# Hark Tech's own complete kits (2026-11-11). Some bundle personal-use
+# (CC-NC) designs that the commercial-only catalogue search can never
+# return, so match them here on the appliance model numbers they fit.
+OWN_KITS = [
+    {
+        "title": "AEG Comfort 6000 AXP26U559HW & AXP26U558HW Complete Dual-Hose Kit",
+        "designer": "MichaelQ (cover set) and wejn (hose connector)",
+        "model_link": f"{SITE}/m/harktech/11-aeg-comfort-6000-axp26u559hw-axp26u558hw-complete-dual-hose-kit",
+        "thumbnail_url": f"{SITE}/api/model-image/11",
+        "fits": [
+            "AEG Comfort 6000 heat pump AXP26U559HW (customer-confirmed)",
+            "AEG ChillFlex Pro Silence AXP26U558HW (same rear casing, not yet customer-confirmed)",
+        ],
+        "includes": "Rear intake cover (top and bottom halves), hose inlet ring that takes the original mesh filter, four alignment strips and a hose connector for a standard 15 cm hose, in one order. The person picks material and colour.",
+        "not_included": "The 15 cm hose and a second window adaptor.",
+        "not_for": "AXP34 / EXP34 series (use the AXP34 kit).",
+        "route": "personal_use_copy",
+        "note": "CC BY-NC-SA designs: Hark Tech prints one copy for the person's own non-commercial use; they accept a short declaration on the order page.",
+        "_match": ("axp26u559hw", "axp26u558hw", "exp26u558hw", "26u559", "26u558", "559hw", "558hw", "chillflex pro silence"),
+        "_generic_aeg": True,
+    },
+    {
+        "title": "AEG ChillFlex Pro AXP34 Dual-Hose Intake Adapter - 3-Part Kit",
+        "designer": "Paul Busby",
+        "model_link": f"{SITE}/m/harktech/9-aeg-chillflex-pro-axp34-dual-hose-intake-adapter-3-part-kit",
+        "guide_url": f"{SITE}/aeg-chillflex-pro-axp34-dual-hose-adapter.html",
+        "thumbnail_url": f"{SITE}/api/model-image/9",
+        "fits": [
+            "AEG ChillFlex Pro AXP34U338CW (designed for)",
+            "AEG ChillFlex Pro AXP34U339CW (customer-confirmed)",
+            "Electrolux EXP34U338CW, EXP34U339CW, EXP34U339HW (related casing, may fit: compare the rear intake first)",
+        ],
+        "includes": "The complete three-part intake adapter (top and bottom halves plus port and locators) and two M3 nuts and bolts to clamp the sections. The person picks material and colour; get_quote gives the live price.",
+        "not_included": "A second portable air conditioner hose for the new outside-air intake.",
+        "not_for": "AEG 26-series (AXP26U559HW / AXP26U558HW: use the 26-series complete kit).",
+        "route": "standard_print",
+        "_match": ("axp34", "exp34", "34u338", "34u339", "chillflex pro 12k", "chillflex pro 12000"),
+        "_generic_aeg": True,
+    },
+    {
+        "title": "Blyss A018I-12CH Dual Hose Conversion Kit",
+        "designer": "Jamie Turner (hose collar) and u/VykkuF (rear intake backplate)",
+        "model_link": f"{SITE}/m/harktech/1-blyss-a018i-12ch-dual-hose-conversion-kit",
+        "guide_url": f"{SITE}/blyss-a018i-dual-hose-conversion-kit.html",
+        "thumbnail_url": f"{SITE}/images/printing/blyss/kit-hero.webp",
+        "fits": [
+            "Blyss A018I-12CH (designed for)",
+            "Blyss A018I-09C, A018I-09CH, A018I-12C (same published case size, may fit: compare the rear intake and clips first)",
+            "Daewoo COL1579GE / A018B-12CH (may fit after a rear-photo clip check)",
+        ],
+        "includes": "The complete printed set: rear intake backplate with threaded hose ring and the hose adapter. The person picks material and colour; get_quote gives the live price.",
+        "not_included": "A second standard portable air conditioner exhaust hose.",
+        "route": "standard_print",
+        "_match": ("blyss", "a018i", "a018b", "col1579"),
+    },
+]
+
+
+def _names_other_aeg_series(kit: dict, compact: str) -> bool:
+    """True when the query names the OTHER AEG series than this kit's."""
+    is34 = any(t in compact for t in ("axp34", "exp34", "34u3"))
+    is26 = any(t in compact for t in ("axp26", "exp26", "26u5", "26u3", "559hw", "558hw"))
+    kit34 = "axp34" in kit["_match"]
+    return (is26 and kit34) or (is34 and not kit34)
+
+
+def _matching_own_kits(query: str) -> list[dict]:
+    q = " ".join((query or "").lower().replace("-", " ").split())
+    compact = q.replace(" ", "")
+    out = []
+    for kit in OWN_KITS:
+        hit = any(k.replace(" ", "") in compact for k in kit["_match"])
+        if not hit and kit.get("_generic_aeg") and ("aeg" in q or "electrolux" in q) \
+                and "hose" in q and not _names_other_aeg_series(kit, compact):
+            hit = True
+        if hit:
+            out.append({k: v for k, v in kit.items() if not k.startswith("_")})
+    return out
+
+
 @server.tool(
     title="Search Hark Tech's printable model catalogue",
     annotations=_read_only("Search Hark Tech's printable model catalogue"),
 )
 async def search_models(query: str, page: int = 1, ctx: Context | None = None) -> dict:
-    """Search Printables and Thingiverse models that Hark Tech can print and price.
+    """Search Printables and Thingiverse models that Hark Tech can print.
 
-    Only models whose licence allows commercial printing are returned. Each
-    result has a title, designer, thumbnail and model_link. Use when the
-    person wants a ready-made model printed.
+    Printables and Thingiverse models are upload-only: the person downloads
+    the file from that site (source_url) and uploads it (get_upload_page)
+    for a price. Hark Tech's own kits are priced from their model_link.
+
+    Only models whose licence allows commercial printing are returned, plus
+    Hark Tech's own complete kits when the query names an appliance they fit
+    (those carry fits, includes, not_included and route fields; a
+    personal_use_copy route means one copy for the person's own use, ordered
+    on the model_link page). Each result has a title, designer, thumbnail
+    and model_link. Use when the person wants a ready-made model printed.
 
     Args:
         query: What the person wants, e.g. "phone stand", "cable clip", "Dyson V15 trigger".
         page: Results page, 10 per page.
     """
+    kits = _matching_own_kits(query) if int(page) <= 1 else []
     data = await _get("/api/models/search", {
         "q": query[:200], "license": "commercial_ok",
         "per_page": 10, "page": max(1, min(int(page), 50)),
@@ -153,6 +248,11 @@ async def search_models(query: str, page: int = 1, ctx: Context | None = None) -
             "thumbnail_url": m.get("thumbnail_url"),
             "downloads": m.get("downloads_count"),
         })
+    if kits:
+        kit_links = {k["model_link"] for k in kits}
+        results = kits + [r for r in results
+                          if not any(r["model_link"].startswith(l.split("-")[0] + "-")
+                                     or r["model_link"] == l for l in kit_links)]
     return {
         "query": query,
         "total": data.get("total"),
@@ -180,8 +280,9 @@ async def get_quote(model_link: str, material: str = "pla", quantity: int = 1,
     busy for about a minute).
 
     Args:
-        model_link: A Printables (printables.com/model/123), Thingiverse
-            (thingiverse.com/thing:123) or harktech.co.uk/m/ model link.
+        model_link: A harktech.co.uk/m/harktech/ kit link. A Printables or
+            Thingiverse link answers reason upload_only: tell the person to
+            download the file from that site and upload it for a price.
         material: pla, pla matte, pla silk, petg, tpu, abs, asa, pc, nylon,
             petg-cf or pa-cf.
         quantity: Number of copies (1-999).
@@ -230,7 +331,9 @@ async def quote_my_file(file_url: str, material: str = "pla", quantity: int = 1,
     harktech.co.uk. Returns a summary, price, size, postage and checkout_url,
     the page where the person reviews options, enters delivery details and
     pays. This tool does not place an order or take payment. Links from other
-    hosts are refused with an explanation.
+    hosts are refused with an explanation. A 3MF painted in Bambu Studio,
+    OrcaSlicer or Creality Print keeps its colours (up to 4) and is priced
+    from a real multi-colour slice.
 
     Args:
         file_url: Public share link to the STL, 3MF or STEP file.
@@ -254,10 +357,12 @@ async def get_upload_page() -> dict:
     STEP file for an instant price, for when there is no share link to it."""
     return {
         "upload_url": f"{SITE}/printing.html?utm_source=ai-assistant&utm_medium=mcp",
-        "formats": ["STL", "3MF (including sliced Bambu Studio / OrcaSlicer plates)", "STEP"],
+        "formats": ["STL", "3MF (including sliced Bambu Studio / OrcaSlicer plates and painted multi-colour projects)", "STEP"],
         "how_it_works": ("Upload the file, pick material, colour, quantity and speed, and the firm "
                          "price appears in seconds. Add to the basket, enter delivery details and pay "
-                         "by card. Prints are posted across the UK."),
+                         "by card. Prints are posted across the UK. To print in up to 4 colours, press Paint "
+                         "this file and colour the model in the browser; the price updates from a "
+                         "real multi-colour slice."),
     }
 
 
@@ -293,12 +398,16 @@ async def search_repair_services(device: str, symptom: str = "",
     covers and that a fixed written price follows), turnaround (5 to 7
     working days on the bench, about two weeks door to door), warranty,
     notes on what is excluded, and booking_url. in_scope is false for
-    phones, tablets, earbuds, appliances and medical devices. Mail-in only:
-    there is no drop-off and no address until a booking is paid.
+    phones, tablets, earbuds, microwaves, gas boilers and medical devices.
+    Household appliances are covered when the customer posts just the control
+    board (washing machine, dishwasher, dryer, cooker clock, cooker hood,
+    dehumidifier and similar), not the whole appliance. Mail-in only: there
+    is no drop-off and no address until a booking is paid.
 
     Args:
         device: What the item is, e.g. "PS5", "Xbox Series X controller",
-            "Nintendo Switch OLED", "Dell laptop", "Samsung TV main board".
+            "Nintendo Switch OLED", "Dell laptop", "Samsung TV main board",
+            "washing machine control board".
         symptom: What is wrong, e.g. "no signal on HDMI", "stick drift",
             "won't charge", "overheating and loud fan", "dead, no power".
     """
@@ -406,7 +515,7 @@ SERVER_CARD = {
     "name": "uk.co.harktech/quotes",
     "version": "1.2.0",
     "title": "Hark Tech 3D Printing and Repair (UK)",
-    "description": "Price your own 3D files or Printables/Thingiverse models and get a UK checkout link; find mail-in repair prices and check an order or repair's progress.",
+    "description": "Price your own 3D files and get a UK checkout link (Printables and Thingiverse models: download and upload the file); find mail-in repair prices and check an order or repair's progress.",
     "websiteUrl": f"{SITE}/for-ai-assistants.html",
     "icons": [{"src": f"{SITE}/images/icon-180.png", "mimeType": "image/png",
                "sizes": ["180x180"]}],
